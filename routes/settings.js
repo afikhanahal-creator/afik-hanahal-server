@@ -39,6 +39,17 @@ router.post('/', requireAdmin, async (req, res) => {
   const patch = req.body
   if (!patch || typeof patch !== 'object') return res.status(400).json({ error: 'body must be a JSON object' })
 
+  // Merge into what is saved, never into memory alone: after a restart or a sleep (the free instance sleeps after 15 idle
+  // minutes) memory is empty, and a save made first would have replaced every other setting with this patch.
+  if (supabase) {
+    const { data, error } = await supabase.from('site_config').select('value').eq('key', 'admin_settings').maybeSingle()
+    if (error) {
+      console.error('[settings] read before save:', error.message)
+      return res.status(503).json({ error: 'לא ניתן לקרוא את ההגדרות השמורות, ולכן לא נשמר כלום. נסו שוב' })
+    }
+    if (data?.value && typeof data.value === 'object' && !Array.isArray(data.value)) MEM = data.value
+  }
+
   MEM = { ...MEM, ...patch }
 
   if (supabase) {
